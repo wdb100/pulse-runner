@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pulse Runner</title>
-<meta name="claude:search" content="Pulse Runner is a rhythm auto-runner platformer you play in the browser: a cube runs to a synthesized beat while you tap or hold to jump over spikes, bounce off pads and orbs, fly a ship and flip gravity. It has three levels, attempts and best-percent tracking, a practice mode with checkpoints, and a level editor with shareable codes. Neon geometric look in the style of one-button rhythm platformers.">
+<meta name="claude:search" content="Pulse Runner is a rhythm auto-runner platformer you play in the browser: a cube runs to a synthesized beat while you tap or hold to jump over spikes, bounce off pads and orbs, fly a ship and flip gravity. It has five levels, speed portals, unlockable icons and custom colors, attempts and best-percent tracking, a practice mode with checkpoints, and a level editor with shareable codes. Neon geometric look in the style of one-button rhythm platformers.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;600&display=swap">
 <style>
@@ -86,6 +86,7 @@ h1,h2,h3,.btn,.card b{font-family:"Russo One",Rubik,sans-serif;font-weight:400}
 <div id="win" class="ov"><div class="panel">
   <h2 id="wtitle">Level complete!</h2>
   <p id="wname"></p>
+  <p id="wunl"></p>
   <div class="stats"><div><b id="wAtt">1</b><span>attempts</span></div><div><b id="wJmp">0</b><span>jumps</span></div><div><b id="wTime">0s</b><span>time</span></div></div>
   <button class="btn g" id="wAgain">Play again</button>
   <button class="btn" id="wMenu">Menu</button>
@@ -115,7 +116,7 @@ h1,h2,h3,.btn,.card b{font-family:"Russo One",Rubik,sans-serif;font-weight:400}
     <button class="btn g" id="eTest">▶ Test</button>
     <button class="btn" id="eL" aria-label="Scroll left">◀</button>
     <button class="btn" id="eR" aria-label="Scroll right">▶</button>
-    <label>Song <select id="eSong"><option value="0">Song 1</option><option value="1">Song 2</option><option value="2">Song 3</option></select></label>
+    <label>Song <select id="eSong"><option value="0">Song 1</option><option value="1">Song 2</option><option value="2">Song 3</option><option value="3">Song 4</option></select></label>
     <label>Colour <input id="eHue" type="range" min="0" max="359" value="170"></label>
     <button class="btn" id="eShare">Share code</button>
     <button class="btn" id="eLoad">Load code</button>
@@ -123,6 +124,32 @@ h1,h2,h3,.btn,.card b{font-family:"Russo One",Rubik,sans-serif;font-weight:400}
     <button class="btn" id="eExit">Exit</button>
   </div>
 </div>
+
+<style>
+#wunl{color:#7cff4f}#wunl:empty{display:none}
+#skin{overflow:auto;align-items:flex-start}
+#skin .panel{width:min(440px,100%);margin:auto}
+#skin h3{margin:4px 0 0;font-size:15px;color:var(--dim);text-align:left}
+#sprev{width:220px;height:90px;align-self:center}
+.sw{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
+.sw button{appearance:none;aspect-ratio:1;border:2px solid rgba(255,255,255,.2);border-radius:10px;cursor:pointer;padding:0}
+.sw button.on{border-color:#fff;box-shadow:0 0 0 2px #0b0620,0 0 0 4px #fff}
+.sw button:focus-visible,.ic button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.ic{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ic button{appearance:none;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);border-radius:10px;color:#fff;font:13px Rubik,sans-serif;padding:8px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px}
+.ic button.on{border-color:var(--acc);background:rgba(124,255,79,.16)}
+.ic button.lock{color:var(--dim)}.ic button.lock canvas{opacity:.3}
+.ic canvas{width:40px;height:40px}
+@media(max-width:420px){.sw{grid-template-columns:repeat(4,1fr)}.sw button{aspect-ratio:auto;height:44px}}
+</style>
+<div id="skin" class="ov"><div class="panel">
+  <h2>Customize</h2>
+  <canvas id="sprev" width="440" height="180" role="img" aria-label="Preview of your cube and ship"></canvas>
+  <h3>Main color</h3><div class="sw" id="swA"></div>
+  <h3>Accent color</h3><div class="sw" id="swB"></div>
+  <h3>Icon</h3><div class="ic" id="icons"></div>
+  <button class="btn g" id="sDone">Done</button>
+</div></div>
 
 <div id="modal" class="ov"><div class="panel">
   <h2 id="mtitle">Level code</h2>
@@ -136,7 +163,8 @@ h1,h2,h3,.btn,.card b{font-family:"Russo One",Rubik,sans-serif;font-weight:400}
 {
 // ================= CORE START =================
 const SPEED=10.4,G=95,JUMP=20,PADV=28,ORBV=19,SHIPUP=55,SHIPDN=45,SHIPMAX=8,SHIPCEIL=10,DT=1/240;
-const PORTALS={ship:1,cube:1,gup:1,gdown:1};
+const FAST=1.3;
+const PORTALS={ship:1,cube:1,gup:1,gdown:1,fast:1,norm:1};
 function ov(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by}
 function lb(a,x){let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(a[m].x<x)lo=m+1;else hi=m}return lo}
 function makeLevel(objs,meta){
@@ -145,13 +173,13 @@ function makeLevel(objs,meta){
   let end=20;for(const q of o)end=Math.max(end,q.x+1);
   return Object.assign({},meta,{objs:o,length:end+12});
 }
-function newPlayer(){return{x:0,y:0,vy:0,mode:'cube',grav:1,grounded:true,dead:false,won:false,buf:false,hp:false,used:{},t:0,jumps:0}}
+function newPlayer(){return{x:0,y:0,vy:0,mode:'cube',grav:1,spd:1,grounded:true,dead:false,won:false,buf:false,hp:false,used:{},t:0,jumps:0}}
 function clonePlayer(p){return Object.assign({},p,{used:Object.assign({},p.used)})}
 function step(p,hold,L){
   if(hold&&!p.hp)p.buf=true;
   if(!hold)p.buf=false;
   p.hp=hold;
-  p.x+=SPEED*DT;p.t+=DT;
+  p.x+=SPEED*p.spd*DT;p.t+=DT;
   const A=L.objs,i0=lb(A,p.x-1.5);
   for(let i=i0;i<A.length&&A[i].x<p.x+1.5;i++){
     const o=A[i];if(p.used[o.id])continue;
@@ -159,6 +187,8 @@ function step(p,hold,L){
       if(p.x>=o.x){p.used[o.id]=1;
         if(o.t==='ship'){if(p.mode!=='ship'){p.mode='ship';p.vy*=.4;p.grounded=false}}
         else if(o.t==='cube'){p.mode='cube'}
+        else if(o.t==='fast'){p.spd=FAST}
+        else if(o.t==='norm'){p.spd=1}
         else if(o.t==='gup'){if(p.grav!==-1){p.grav=-1;p.vy*=.4;p.grounded=false}}
         else if(p.grav!==1){p.grav=1;p.vy*=.4;p.grounded=false}
       }
@@ -208,7 +238,8 @@ function build(f){const o=[];const A={
 const SONGS=[
   {bpm:128,prog:[[57,1],[53,0],[60,0],[55,0]],pat:[0,2,1,3,2,1,3,2,0,2,1,3,4,3,2,1]},
   {bpm:140,prog:[[62,1],[58,0],[65,0],[60,0]],pat:[0,-1,2,1,-1,3,2,-1,0,2,4,-1,3,2,1,-1]},
-  {bpm:150,prog:[[64,1],[60,0],[67,0],[62,0]],pat:[0,1,2,4,2,1,3,2,0,1,2,4,3,4,2,3]}
+  {bpm:150,prog:[[64,1],[60,0],[67,0],[62,0]],pat:[0,1,2,4,2,1,3,2,0,1,2,4,3,4,2,3]},
+  {bpm:160,prog:[[59,1],[62,0],[57,0],[55,0]],pat:[4,-1,3,2,-1,2,1,-1,3,-1,2,1,0,1,2,3]}
 ];
 const LEVELS=[
   makeLevel(build(L=>L.s(10).s(18).s(24,2)
@@ -230,6 +261,18 @@ const LEVELS=[
     .p('cube',110,1)
     .s(118).s(124,2).s(130,3)
   ),{id:'l2',name:'Neon Drift',diff:'Normal',stars:2,hue:290,song:1}),
+  makeLevel(build(L=>L.s(10).s(17,2)
+    .b(25,0,3,1).s(31)
+    .p('fast',37,1).s(45,2).s(54,3)
+    .pad(63).s(65,4)
+    .b(78,0,3,1).b(83,0,3,2).s(92,2)
+    .p('norm',98,1).s(105,2)
+    .p('ship',112,1)
+    .b(121,0,2,3).b(121,7,2,3)
+    .b(131,0,2,4).b(131,8,2,2)
+    .p('cube',139,1).s(146)
+    .p('fast',150,1).s(158,2).s(167,3)
+  ),{id:'l4',name:'Slipstream',diff:'Normal',stars:2,hue:165,song:3}),
   makeLevel(build(L=>L.s(10).s(16,2)
     .p('gup',24,1).b(24,6,32,1).d(32,1).d(38,2).d(46,1)
     .p('gdown',56,1).s(63)
@@ -244,12 +287,28 @@ const LEVELS=[
     .s(128,6).orb(130,1.5)
     .s(140).p('gup',146,1).b(146,6,14,1).d(152,2)
     .p('gdown',160,1).s(167)
-  ),{id:'l3',name:'Gravity Well',diff:'Hard',stars:3,hue:15,song:2})
+  ),{id:'l3',name:'Gravity Well',diff:'Hard',stars:3,hue:15,song:2}),
+  makeLevel(build(L=>L.s(10,2)
+    .p('fast',16,1).s(24,3).s(33,3)
+    .s(43,7).orb(46,1.5)
+    .b(60,0,2,1).b(65,0,2,2).b(70,0,2,3).s(72,4)
+    .p('gup',84,1).b(84,6,40,1).d(95,2).d(104,3).d(113,3)
+    .p('gdown',122,1).s(131,2)
+    .p('ship',138,1)
+    .b(148,0,2,3).b(148,6,2,4)
+    .b(159,0,2,5).b(159,8,2,2)
+    .p('norm',166,4)
+    .b(173,0,2,2).b(173,5,2,5)
+    .p('cube',181,1).s(189,3)
+    .p('fast',194,1).pad(203).s(205,5)
+    .s(219,3).s(228,3)
+  ),{id:'l5',name:'Overdrive',diff:'Expert',stars:4,hue:340,song:3})
 ];
 // ================= CORE END =================
 
-const TYPES=['block','spike','dspike','pad','orb','ship','cube','gup','gdown'];
-const PCOL={ship:'#ff4fd8',cube:'#4dff88',gup:'#ffd400',gdown:'#38c8ff'};
+const TYPES=['block','spike','dspike','pad','orb','ship','cube','gup','gdown','fast','norm']; // share codes store indexes into this list: only append
+const PCOL={ship:'#ff4fd8',cube:'#4dff88',gup:'#ffd400',gdown:'#38c8ff',fast:'#ff8a3d',norm:'#b48cff'};
+const PSYM={ship:'✈',cube:'■',gup:'↑',gdown:'↓',fast:'»',norm:'›'};
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const $=id=>document.getElementById(id);
 
@@ -313,30 +372,44 @@ function drawObj(g,o,X,Y,s,hue,t){ // X,Y = screen coords of cell's bottom-left;
     g.strokeStyle=c;g.lineWidth=Math.max(2,s*.16);g.beginPath();g.ellipse(cxp,cyp,s*.38,s*1.45,0,0,7);g.stroke();
     g.strokeStyle='rgba(255,255,255,.7)';g.lineWidth=Math.max(1,s*.05);g.beginPath();g.ellipse(cxp,cyp,s*.24,s*1.25,0,0,7);g.stroke();
     g.fillStyle=c;g.font=`${Math.max(9,s*.42)}px "Russo One"`;g.textAlign='center';g.textBaseline='middle';
-    g.fillText(T==='ship'?'✈':T==='cube'?'■':T==='gup'?'↑':'↓',cxp,cyp);
+    g.fillText(PSYM[T],cxp,cyp);
   }
 }
-function drawCube(g,s){ // centered at origin
-  const h=s/2;g.fillStyle='#7cff4f';g.fillRect(-h,-h,s,s);
-  g.strokeStyle='#073b10';g.lineWidth=Math.max(2,s*.08);g.strokeRect(-h+s*.04,-h+s*.04,s*.92,s*.92);
-  g.fillStyle='#00e5ff';g.fillRect(-s*.28,-s*.28,s*.56,s*.56);
-  g.fillStyle='#073b10';g.fillRect(-s*.13,-s*.13,s*.26,s*.26);
+// player colors: c = fill, d = matching dark outline
+const COLORS=[['Lime','#7cff4f','#073b10'],['Cyan','#00e5ff','#06323d'],['Pink','#ff4fd8','#430a36'],['Gold','#ffd84d','#423205'],
+  ['Orange','#ff8a3d','#43200a'],['Violet','#a78bff','#21124d'],['Red','#ff5468','#430a14'],['White','#f4f2ff','#25213f']].map(([n,c,d])=>({n,c,d}));
+// each icon draws its mark in a cell of size s centered on the origin; lv = level that unlocks it
+const ICONS=[
+  {n:'Core',lv:null,f(g,s,c,d){g.fillStyle=c;g.fillRect(-s*.28,-s*.28,s*.56,s*.56);g.fillStyle=d;g.fillRect(-s*.13,-s*.13,s*.26,s*.26)}},
+  {n:'Prism',lv:'l1',f(g,s,c,d){for(const [k,q] of [[.36,c],[.16,d]]){g.fillStyle=q;g.beginPath();g.moveTo(0,-s*k);g.lineTo(s*k,0);g.lineTo(0,s*k);g.lineTo(-s*k,0);g.closePath();g.fill()}}},
+  {n:'Halo',lv:'l2',f(g,s,c){g.strokeStyle=c;g.lineWidth=s*.12;g.beginPath();g.arc(0,0,s*.25,0,7);g.stroke();g.fillStyle=c;g.beginPath();g.arc(0,0,s*.08,0,7);g.fill()}},
+  {n:'Equalizer',lv:'l4',f(g,s,c){g.fillStyle=c;[.3,.6,.44].forEach((h,i)=>g.fillRect(s*(-.29+i*.22),-s*h/2,s*.14,s*h))}},
+  {n:'Split',lv:'l3',f(g,s,c,d){g.fillStyle=c;g.beginPath();g.moveTo(-s*.32,-s*.32);g.lineTo(s*.32,-s*.32);g.lineTo(-s*.32,s*.32);g.closePath();g.fill();g.fillStyle=d;g.beginPath();g.moveTo(s*.32,-s*.14);g.lineTo(s*.32,s*.32);g.lineTo(-s*.14,s*.32);g.closePath();g.fill()}},
+  {n:'Overdrive',lv:'l5',f(g,s,c){g.strokeStyle=c;g.lineWidth=s*.12;for(const x of [-.22,.04]){g.beginPath();g.moveTo(s*x,-s*.24);g.lineTo(s*(x+.2),0);g.lineTo(s*x,s*.24);g.stroke()}}}
+];
+const unlocked=i=>!ICONS[i].lv||store.get('pr_best_'+ICONS[i].lv,0)>=100;
+const skin=(()=>{const d=store.get('pr_skin',null)||{},ok=(v,n,f)=>Number.isInteger(v)&&v>=0&&v<n?v:f;
+  const q={a:ok(d.a,COLORS.length,0),b:ok(d.b,COLORS.length,1),i:ok(d.i,ICONS.length,0)};if(!unlocked(q.i))q.i=0;return q})();
+function drawCube(g,s,k=skin){ // centered at origin
+  const h=s/2,m=COLORS[k.a];g.fillStyle=m.c;g.fillRect(-h,-h,s,s);
+  g.strokeStyle=m.d;g.lineWidth=Math.max(2,s*.08);g.strokeRect(-h+s*.04,-h+s*.04,s*.92,s*.92);
+  ICONS[k.i].f(g,s,COLORS[k.b].c,m.d);
 }
 function drawShip(g,s){
-  g.fillStyle='#7cff4f';g.strokeStyle='#073b10';g.lineWidth=Math.max(2,s*.07);
+  g.fillStyle=COLORS[skin.a].c;g.strokeStyle=COLORS[skin.a].d;g.lineWidth=Math.max(2,s*.07);
   g.beginPath();g.moveTo(-s*.6,s*.32);g.lineTo(s*.62,s*.18);g.lineTo(s*.2,-s*.08);g.lineTo(-s*.5,-s*.08);g.closePath();g.fill();g.stroke();
-  g.fillStyle='#00e5ff';g.fillRect(-s*.42,s*.06,s*.5,s*.12);
+  g.fillStyle=COLORS[skin.b].c;g.fillRect(-s*.42,s*.06,s*.5,s*.12);
   g.save();g.translate(-s*.12,-s*.3);drawCube(g,s*.45);g.restore();
 }
 
 // ---------- game state ----------
-let state='menu',L=null,P=null,attempts=1,practice=false,cps=[],deadT=0,winT=0,acc=0,fromEditor=false,menuT=0;
+let state='menu',L=null,P=null,attempts=1,practice=false,cps=[],deadT=0,winT=0,acc=0,fromEditor=false,menuT=0,newIcon=null;
 const vis={rot:0,shake:0,flash:0};let parts=[];
 const held={keys:new Set(),mouse:false,touch:0};
 const isHeld=()=>held.keys.size>0||held.mouse||held.touch>0;
 const bestKey=(l,pr)=>(pr?'pr_pbest_':'pr_best_')+l.id;
 
-function showOv(id){for(const e of ['menu','pause','win','modal'])$(e).classList.toggle('on',e===id)}
+function showOv(id){for(const e of ['menu','pause','win','modal','skin'])$(e).classList.toggle('on',e===id)}
 function hud(on){$('hud').classList.toggle('on',on)}
 
 function startLevel(lv,opts){
@@ -353,19 +426,21 @@ function resetAttempt(first){
 }
 function die(){
   P.dead=true;deadT=.75;vis.shake=.3;Music.stop();Music.death();
-  const c=[P.x+.5,P.y+.5];for(let i=0;i<34;i++){const a=Math.random()*7,v=3+Math.random()*9;parts.push({x:c[0],y:c[1],vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.7,max:.7,c:i%2?'#7cff4f':'#00e5ff',s:.12+Math.random()*.2})}
+  const c=[P.x+.5,P.y+.5];for(let i=0;i<34;i++){const a=Math.random()*7,v=3+Math.random()*9;parts.push({x:c[0],y:c[1],vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.7,max:.7,c:COLORS[i%2?skin.a:skin.b].c,s:.12+Math.random()*.2})}
   const pct=Math.min(100,Math.floor(P.x/L.length*100));
   if(L.id!=='custom'){const k=bestKey(L,practice);if(pct>store.get(k,0))store.set(k,pct)}
 }
 function win(){
   P.won=true;winT=1.1;Music.stop();vis.flash=1;
-  if(L.id!=='custom'){store.set(bestKey(L,practice),100)}
-  for(let i=0;i<60;i++){const a=Math.random()*7,v=2+Math.random()*12;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1.2,max:1.2,c:['#7cff4f','#00e5ff','#ffe14d','#ff4fd8'][i%4],s:.15+Math.random()*.25})}
+  newIcon=null;
+  if(L.id!=='custom'){const k=bestKey(L,practice);if(!practice&&store.get(k,0)<100)newIcon=ICONS.find(q=>q.lv===L.id)||null;store.set(k,100)}
+  for(let i=0;i<60;i++){const a=Math.random()*7,v=2+Math.random()*12;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1.2,max:1.2,c:[COLORS[skin.a].c,COLORS[skin.b].c,'#ffe14d','#ff4fd8'][i%4],s:.15+Math.random()*.25})}
 }
 function showWin(){
   state='won';hud(false);
   $('wtitle').textContent=practice?'Practice complete!':'Level complete!';
   $('wname').textContent=L.name;$('wAtt').textContent=attempts;$('wJmp').textContent=P.jumps;$('wTime').textContent=P.t.toFixed(1)+'s';
+  $('wunl').textContent=newIcon?`New icon unlocked: ${newIcon.n}. Pick it under Customize.`:'';
   $('wMenu').textContent=fromEditor?'Back to editor':'Menu';showOv('win');
 }
 function pause(){if(state!=='play')return;state='pause';Music.stop();
@@ -403,9 +478,9 @@ function updVis(dt){
     if(P.mode==='cube'){
       if(P.grounded){const q=Math.PI/2,tg=Math.round(vis.rot/q)*q;vis.rot+=(tg-vis.rot)*Math.min(1,dt*22)}
       else vis.rot+=7.4*P.grav*dt;
-      if(P.grounded&&Math.random()<dt*40)parts.push({x:P.x+.05,y:P.grav===1?P.y+.05:P.y+.95,vx:-2-Math.random()*2,vy:(Math.random()*2)*P.grav,life:.35,max:.35,c:'#7cff4f',s:.1+Math.random()*.08});
+      if(P.grounded&&Math.random()<dt*40)parts.push({x:P.x+.05,y:P.grav===1?P.y+.05:P.y+.95,vx:-2-Math.random()*2,vy:(Math.random()*2)*P.grav,life:.35,max:.35,c:COLORS[skin.a].c,s:.1+Math.random()*.08});
     }else{
-      vis.rot=-Math.atan2(P.vy,SPEED)*1.1;
+      vis.rot=-Math.atan2(P.vy,SPEED*P.spd)*1.1;
       if(Math.random()<dt*60)parts.push({x:P.x+.05,y:P.y+.45,vx:-4-Math.random()*3,vy:(Math.random()-.5)*2,life:.3,max:.3,c:Math.random()<.5?'#ffb13b':'#ff4fd8',s:.1+Math.random()*.12});
     }
   }
@@ -479,6 +554,7 @@ function draw(dt){
 const JUMPKEYS=new Set(['Space','ArrowUp','KeyW']);
 addEventListener('keydown',e=>{
   if($('modal').classList.contains('on'))return;
+  if($('skin').classList.contains('on')){if(e.code==='Escape')closeSkin();return}
   if(state==='editor'){edKey(e);return}
   if(JUMPKEYS.has(e.code)){e.preventDefault();if(state==='play'){held.keys.add(e.code);Music.init()}
     else if(state==='won'&&!e.repeat)$('wAgain').click();return}
@@ -512,17 +588,34 @@ $('cpDel').addEventListener('pointerdown',e=>{e.stopPropagation();delCp()});
 // ---------- menu ----------
 function renderCards(){
   const cards=LEVELS.map((l,i)=>{const b=store.get(bestKey(l,false),0),pb=store.get(bestKey(l,true),0);const c=`hsl(${l.hue},95%,68%)`;
-    return `<button class="card" data-i="${i}" style="--c:${c}"><b>${l.name}</b><span class="diff">${'★'.repeat(l.stars)}${'☆'.repeat(3-l.stars)} · ${l.diff}</span><div class="bar"><i style="width:${b}%"></i></div><small>Best ${b}% · practice ${pb}%</small></button>`}).join('');
+    return `<button class="card" data-i="${i}" style="--c:${c}"><b>${l.name}</b><span class="diff">${'★'.repeat(l.stars)}${'☆'.repeat(4-l.stars)} · ${l.diff}</span><div class="bar"><i style="width:${b}%"></i></div><small>Best ${b}% · practice ${pb}%</small></button>`}).join('');
   const has=store.get('pr_custom',null);
   $('cards').innerHTML=cards+
     (has&&has.objs&&has.objs.length?`<button class="card" data-c="1" style="--c:#ffe14d"><b>Your level</b><span class="diff">${has.objs.length} objects</span><small>Play the level you built</small></button>`:'')+
-    `<button class="card" data-e="1" style="--c:#ff4fd8"><b>Level editor</b><span class="diff">Build your own</span><small>Place blocks, spikes, orbs and portals, then test and share</small></button>`;
+    `<button class="card" data-e="1" style="--c:#ff4fd8"><b>Level editor</b><span class="diff">Build your own</span><small>Place blocks, spikes, orbs and portals, then test and share</small></button>`+
+    `<button class="card" data-s="1" style="--c:${COLORS[skin.a].c}"><b>Customize</b><span class="diff">${ICONS.filter((q,i)=>unlocked(i)).length} of ${ICONS.length} icons unlocked</span><small>Pick your colors and icon</small></button>`;
 }
 $('cards').addEventListener('click',e=>{const c=e.target.closest('.card');if(!c)return;
   if(c.dataset.i!=null)startLevel(LEVELS[+c.dataset.i]);
   else if(c.dataset.e)openEditor();
+  else if(c.dataset.s){renderSkin();showOv('skin')}
   else if(c.dataset.c){const d=store.get('pr_custom',null);if(d)startLevel(customLevel(d),{fromEditor:false})}
 });
+
+// ---------- customize ----------
+function renderSkin(){
+  for(const [id,k] of [['swA','a'],['swB','b']])$(id).innerHTML=COLORS.map((c,i)=>`<button data-v="${i}" class="${skin[k]===i?'on':''}" aria-pressed="${skin[k]===i}" aria-label="${c.n}" title="${c.n}" style="background:${c.c}"></button>`).join('');
+  $('icons').innerHTML=ICONS.map((q,i)=>{const u=unlocked(i);
+    return `<button data-v="${i}" class="${skin.i===i?'on':''}${u?'':' lock'}" aria-pressed="${skin.i===i}" ${u?'':'disabled'}><canvas width="80" height="80"></canvas>${u?q.n:'Finish '+LEVELS.find(l=>l.id===q.lv).name}</button>`}).join('');
+  [...$('icons').children].forEach((b,i)=>{const g=b.firstChild.getContext('2d');g.translate(40,40);drawCube(g,72,{a:skin.a,b:skin.b,i})});
+  const g=$('sprev').getContext('2d');g.clearRect(0,0,440,180);
+  g.save();g.translate(120,90);drawCube(g,100);g.restore();
+  g.save();g.translate(310,100);drawShip(g,110);g.restore();
+}
+for(const [id,k] of [['swA','a'],['swB','b'],['icons','i']])$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;
+  if(k==='i'&&!unlocked(v))return;skin[k]=v;store.set('pr_skin',skin);renderSkin();$(id).children[v].focus()});
+function closeSkin(){renderCards();showOv('menu')}
+$('sDone').onclick=closeSkin;
 
 // ---------- editor ----------
 const Ed={objs:[],camX:-3,camY:-2,tool:'block',song:0,hue:170};
@@ -587,7 +680,7 @@ let clearArm=0;$('eClear').onclick=()=>{const b=$('eClear');if(Date.now()-clearA
 function encode(){return 'PR1:'+btoa(JSON.stringify({s:Ed.song,h:Ed.hue,o:Ed.objs.map(o=>[TYPES.indexOf(o.t),o.x,o.y])}))}
 function decode(s){s=s.trim();if(!s.startsWith('PR1:'))throw 0;const d=JSON.parse(atob(s.slice(4)));
   const objs=d.o.filter(a=>Array.isArray(a)&&TYPES[a[0]]&&Number.isFinite(a[1])&&Number.isFinite(a[2])).map(a=>({t:TYPES[a[0]],x:Math.round(a[1]),y:Math.round(a[2])}));
-  return{objs,song:Math.max(0,Math.min(2,d.s|0)),hue:(+d.h||170)%360}}
+  return{objs,song:Math.max(0,Math.min(SONGS.length-1,d.s|0)),hue:(+d.h||170)%360}}
 let modalMode='';
 function openModal(mode){modalMode=mode;$('merr').textContent='';const ex=mode==='share';
   $('mtitle').textContent=ex?'Share your level':'Load a level code';
