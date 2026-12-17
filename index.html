@@ -37,12 +37,14 @@ h1,h2,h3,.btn,.card b{font-family:"Russo One",Rubik,sans-serif;font-weight:400}
 .bar i{display:block;height:100%;background:var(--c,#7cff4f)}
 .card small{color:var(--dim);font-size:13px}
 .keys{color:var(--dim);font-size:14px;text-align:center;max-width:700px}
+#ver{position:fixed;right:12px;bottom:8px;margin:0;color:var(--dim);font:13px "Russo One";opacity:.8}
 .keys kbd{font:13px Rubik;border:1px solid #6d6596;border-radius:5px;padding:1px 6px;color:#fff}
 </style>
 <div id="menu" class="ov on">
   <h1>PULSE RUNNER</h1>
   <p class="sub">One button. Hold to jump, fly and survive the beat.</p>
   <div class="cards" id="cards"></div>
+  <p id="ver">v1.2</p>
   <p class="keys"><kbd>Space</kbd> / <kbd>↑</kbd> / click / tap to jump (hold to keep jumping or fly the ship) · <kbd>Esc</kbd> pause · <kbd>R</kbd> restart · in practice: <kbd>Z</kbd> checkpoint, <kbd>X</kbd> remove</p>
 </div>
 
@@ -55,11 +57,13 @@ h1,h2,h3,.btn,.card b{font-family:"Russo One",Rubik,sans-serif;font-weight:400}
 #pbtn{position:absolute;top:8px;right:10px;pointer-events:auto;width:46px;padding:0;font-size:18px}
 #prac{position:absolute;left:12px;bottom:12px;display:none;gap:10px;pointer-events:auto}
 #prac.on{display:flex}
+#stag{position:absolute;top:40px;right:14px;color:#ff8a3d;font:16px "Russo One";text-shadow:0 1px 3px #000}
 #ptag{position:absolute;top:40px;left:50%;transform:translateX(-50%);color:#7cff4f;font:14px "Russo One";display:none}
 </style>
 <div id="hud">
   <div id="prog"><div class="bar"><i id="pfill"></i></div><span id="ptxt">0%</span></div>
   <div id="ptag">PRACTICE</div>
+  <div id="stag"></div>
   <button class="btn" id="pbtn" aria-label="Pause">II</button>
   <div id="prac"><button class="btn g" id="cpAdd">◆ Checkpoint</button><button class="btn" id="cpDel">✕ Remove</button></div>
 </div>
@@ -163,7 +167,8 @@ h1,h2,h3,.btn,.card b{font-family:"Russo One",Rubik,sans-serif;font-weight:400}
 {
 // ================= CORE START =================
 const SPEED=10.4,G=95,JUMP=20,PADV=28,ORBV=19,SHIPUP=55,SHIPDN=45,SHIPMAX=8,SHIPCEIL=10,DT=1/240;
-const FAST=1.3;
+const VERSION='1.2';
+const FAST=1.3,SHIPKICK=16,SHIPDECAY=40;
 const PORTALS={ship:1,cube:1,gup:1,gdown:1,fast:1,norm:1};
 function ov(ax,ay,aw,ah,bx,by,bw,bh){return ax<bx+bw&&ax+aw>bx&&ay<by+bh&&ay+ah>by}
 function lb(a,x){let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(a[m].x<x)lo=m+1;else hi=m}return lo}
@@ -192,11 +197,11 @@ function step(p,hold,L){
         else if(o.t==='gup'){if(p.grav!==-1){p.grav=-1;p.vy*=.4;p.grounded=false}}
         else if(p.grav!==1){p.grav=1;p.vy*=.4;p.grounded=false}
       }
-    }else if(o.t==='pad'&&p.mode==='cube'){
-      if(ov(p.x,p.y,1,1,o.x+.1,o.y,.8,.3)){p.used[o.id]=1;p.vy=PADV*p.grav;p.grounded=false}
-    }else if(o.t==='orb'&&p.mode==='cube'&&p.buf){
+    }else if(o.t==='pad'){
+      if(ov(p.x,p.y,1,1,o.x+.1,o.y,.8,.3)){p.used[o.id]=1;p.vy=(p.mode==='ship'?SHIPKICK:PADV)*p.grav;p.grounded=false}
+    }else if(o.t==='orb'&&p.buf){
       const dx=p.x+.5-(o.x+.5),dy=p.y+.5-(o.y+.5);
-      if(dx*dx+dy*dy<.95*.95){p.used[o.id]=1;p.vy=ORBV*p.grav;p.buf=false;p.grounded=false;p.jumps++}
+      if(dx*dx+dy*dy<.95*.95){p.used[o.id]=1;p.vy=(p.mode==='ship'?SHIPKICK:ORBV)*p.grav;p.buf=false;p.grounded=false;p.jumps++}
     }
   }
   if(p.mode==='cube'){
@@ -204,8 +209,10 @@ function step(p,hold,L){
     p.vy-=G*p.grav*DT;
     if(p.vy>30)p.vy=30;if(p.vy<-30)p.vy=-30;
   }else{
+    // above top speed (after an orb or pad kick) the limit eases back down instead of cutting off
+    const lim=Math.max(SHIPMAX,Math.abs(p.vy)-SHIPDECAY*DT);
     p.vy+=(hold?SHIPUP:-SHIPDN)*p.grav*DT;
-    if(p.vy>SHIPMAX)p.vy=SHIPMAX;if(p.vy<-SHIPMAX)p.vy=-SHIPMAX;
+    if(p.vy>lim)p.vy=lim;if(p.vy<-lim)p.vy=-lim;
   }
   p.y+=p.vy*DT;
   p.grounded=false;
@@ -404,7 +411,7 @@ function drawShip(g,s){
 
 // ---------- game state ----------
 let state='menu',L=null,P=null,attempts=1,practice=false,cps=[],deadT=0,winT=0,acc=0,fromEditor=false,menuT=0,newIcon=null;
-const vis={rot:0,shake:0,flash:0};let parts=[];
+const vis={rot:0,shake:0,flash:0,spd:1,pop:0,popTxt:'',popCol:'#fff'};let parts=[];
 const held={keys:new Set(),mouse:false,touch:0};
 const isHeld=()=>held.keys.size>0||held.mouse||held.touch>0;
 const bestKey=(l,pr)=>(pr?'pr_pbest_':'pr_best_')+l.id;
@@ -420,7 +427,7 @@ function startLevel(lv,opts){
 function resetAttempt(first){
   const cp=practice&&cps.length?cps[cps.length-1]:null;
   P=cp?clonePlayer(cp):newPlayer();P.dead=false;
-  deadT=0;winT=0;acc=0;vis.rot=0;parts=[];
+  deadT=0;winT=0;acc=0;vis.rot=0;vis.spd=P.spd;vis.pop=0;parts=[];
   const vw=W/BS;cam.x=P.x-vw*.28;cam.y=P.mode==='ship'?SHIPCEIL/2-(H/BS)/2:Math.max(-2.2,Math.min(P.y-2,P.y-(H/BS)*.4));
   if(!first||true)Music.start(SONGS[L.song||0],P.t);
 }
@@ -444,7 +451,7 @@ function showWin(){
   $('wMenu').textContent=fromEditor?'Back to editor':'Menu';showOv('win');
 }
 function pause(){if(state!=='play')return;state='pause';Music.stop();
-  $('pinfo').textContent=`${L.name} · attempt ${attempts} · ${Math.floor(P.x/L.length*100)}%`;
+  $('pinfo').textContent=`${L.name} · attempt ${attempts} · ${Math.floor(P.x/L.length*100)}% · v${VERSION}`;
   $('bMenu').textContent=fromEditor?'Back to editor':'Menu';updPracticeUI();showOv('pause')}
 function resume(){if(state!=='pause')return;state='play';showOv(null);acc=0;if(!P.dead&&!P.won)Music.start(SONGS[L.song||0],P.t)}
 function toMenu(){Music.stop();hud(false);if(fromEditor){openEditor();return}state='menu';renderCards();showOv('menu')}
@@ -465,6 +472,7 @@ function frame(now){
       while(acc>=DT){step(P,isHeld(),L);acc-=DT;
         if(P.dead){die();break}
         if(P.won){win();break}}
+      if(P.spd!==vis.spd)speedFx();
     }else if(P.dead){deadT-=dt;if(deadT<=0){attempts++;resetAttempt()}}
     else if(P.won){winT-=dt;if(winT<=0)showWin()}
     updVis(dt);
@@ -490,8 +498,13 @@ function updVis(dt){
   if(P.mode==='ship')ty=SHIPCEIL/2-vh/2;
   else{if(P.y+1>cam.y+vh*.7)ty=P.y+1-vh*.7;if(P.y<cam.y+vh*.22)ty=P.y-vh*.22;ty=Math.max(ty,-Math.min(2.4,vh*.22))}
   cam.y+=(ty-cam.y)*Math.min(1,dt*4);
-  vis.shake=Math.max(0,vis.shake-dt);vis.flash=Math.max(0,vis.flash-dt*1.5);
+  vis.shake=Math.max(0,vis.shake-dt);vis.pop=Math.max(0,vis.pop-dt);vis.flash=Math.max(0,vis.flash-dt*1.5);
   const pct=Math.min(100,Math.floor(P.x/L.length*100));$('pfill').style.width=pct+'%';$('ptxt').textContent=pct+'%';
+  const st=P.spd===1?'':'» '+P.spd+'x';if($('stag').textContent!==st)$('stag').textContent=st;
+}
+function speedFx(){
+  const up=P.spd>vis.spd;vis.spd=P.spd;vis.pop=1.1;vis.popTxt=P.spd===1?'NORMAL SPEED':P.spd+'x SPEED';vis.popCol=PCOL[P.spd===1?'norm':'fast'];vis.flash=Math.max(vis.flash,.45);
+  for(let i=0;i<26;i++){const a=Math.random()*7,v=2+Math.random()*7;parts.push({x:P.x+.5,y:P.y+.5,vx:Math.cos(a)*v+(up?6:-3),vy:Math.sin(a)*v,life:.5,max:.5,c:vis.popCol,s:.12+Math.random()*.15})}
 }
 function updParts(dt){for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy-=6*dt;q.life-=dt}parts=parts.filter(q=>q.life>0)}
 
@@ -538,6 +551,12 @@ function draw(dt){
   const ex=SX(L.length);if(ex<W){cx.fillStyle='rgba(255,255,255,.12)';cx.fillRect(ex,0,W-ex,H);cx.fillStyle='#fff';cx.fillRect(ex,0,3,H)}
   // checkpoints
   if(practice)for(const c of cps){const x=SX(c.x+.5),y=SY(c.y+.5);cx.fillStyle='#7cff4f';cx.beginPath();cx.moveTo(x,y-BS*.35);cx.lineTo(x+BS*.25,y);cx.lineTo(x,y+BS*.35);cx.lineTo(x-BS*.25,y);cx.closePath();cx.fill()}
+  // speed streaks while fast
+  if(P.spd>1&&!P.dead){cx.strokeStyle='rgba(255,138,61,.6)';cx.lineWidth=3;const sp=BS*2.6;
+    for(let k=0;k<14;k++){const yy=(k*97.3)%H,ln=BS*(1.2+(k*.37)%1.6),xx=W-(((t*SPEED*P.spd*BS*1.6)+k*173)%(W+sp*2))+sp;cx.beginPath();cx.moveTo(xx,yy);cx.lineTo(xx+ln,yy);cx.stroke()}}
+  // speed change label
+  if(vis.pop>0){cx.globalAlpha=Math.min(1,vis.pop*2);cx.fillStyle=vis.popCol;cx.font=`${Math.round(BS*.7)}px "Russo One"`;cx.textAlign='center';cx.textBaseline='middle';
+    cx.fillText(vis.popTxt,SX(P.x+.5),SY(P.y+2.2+(1.1-vis.pop)*.8));cx.globalAlpha=1}
   // player
   if(!P.dead&&!(P.won&&winT<.9)){
     cx.save();cx.translate(SX(P.x+.5),SY(P.y+.5));cx.rotate(vis.rot);
@@ -692,6 +711,7 @@ $('mCopy').onclick=()=>{const v=$('mtext').value;navigator.clipboard&&navigator.
 $('mOk').onclick=()=>{try{const d=decode($('mtext').value);Ed.objs=d.objs;Ed.song=d.song;Ed.hue=d.hue;saveEd();$('eSong').value=Ed.song;$('eHue').value=Ed.hue;buildTools();showOv(null)}catch(e){$('merr').textContent='That code does not look right.'}};
 $('mtext').addEventListener('keydown',e=>e.stopPropagation());
 
+$('ver').textContent='v'+VERSION;
 renderCards();
 requestAnimationFrame(frame);
 }
